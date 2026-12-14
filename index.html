@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Merry Christmas</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body {
+      font-family: "PingFang SC", "Microsoft Yahei", sans-serif;
+      background:
+        radial-gradient(circle at 50% 76%, rgba(39, 94, 78, .42), transparent 24%),
+        radial-gradient(circle at 50% 45%, #183b32 0, #091d18 48%, #030908 100%);
+    }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+    .wish {
+      position: fixed;
+      left: 50%;
+      top: clamp(28px, 7vh, 72px);
+      transform: translateX(-50%);
+      z-index: 3;
+      width: min(88vw, 760px);
+      text-align: center;
+      pointer-events: none;
+      text-shadow: 0 3px 18px rgba(0, 0, 0, .55);
+    }
+    .eyebrow {
+      margin: 0 0 8px;
+      color: #f6d98b;
+      font-size: clamp(11px, 2vw, 14px);
+      letter-spacing: .38em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 0;
+      color: #fff5cf;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(38px, 9vw, 82px);
+      font-weight: 500;
+      letter-spacing: .04em;
+      line-height: 1;
+    }
+    .subtitle {
+      margin: 14px 0 0;
+      color: rgba(255, 248, 215, .78);
+      font-size: clamp(12px, 2.5vw, 16px);
+      letter-spacing: .12em;
+    }
+    .hint {
+      position: fixed;
+      left: 50%;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 3;
+      color: rgba(255, 255, 255, .42);
+      font-size: 11px;
+      letter-spacing: .12em;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    @media (max-height: 620px) {
+      .wish { top: 22px; }
+      .subtitle { margin-top: 8px; }
+      .hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <header class="wish">
+    <p class="eyebrow">A little light for you</p>
+    <h1>Merry Christmas</h1>
+    <p class="subtitle">愿温柔与好运，永远在你身边</p>
+  </header>
+  <div class="hint">拖动旋转 · 点击星光</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d');
+  let w = 0, h = 0, dpr = 1;
+  let rotation = -0.15;
+  let targetRotation = rotation;
+  let dragging = false;
+  let lastX = 0;
+  let burst = 0;
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const palette = ['#f4fff1', '#a8ddb2', '#67b68a', '#f1c85b', '#e8a94a', '#fff2be'];
+
+  const particles = [];
+  const ornaments = [];
+  const stars = [];
+  const snow = [];
+
+  function size() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = innerWidth;
+    h = innerHeight;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function build() {
+    particles.length = ornaments.length = stars.length = snow.length = 0;
+
+    const count = w < 700 ? 1800 : 2800;
+    for (let i = 0; i < count; i++) {
+      const y01 = Math.pow(Math.random(), 0.82);
+      const y = y01 * 1.12 - 0.56;
+      const coneRadius = (1 - y01) * 0.82;
+      const angle = i * 2.399963 + rand(-0.12, 0.12);
+      const radius = Math.sqrt(Math.random()) * coneRadius;
+      particles.push({
+        x: Math.cos(angle) * radius,
+        y,
+        z: Math.sin(angle) * radius,
+        size: rand(.7, 2.0),
+        color: Math.random() > .78 ? palette[0] : palette[Math.floor(rand(1, 4))],
+        phase: rand(0, Math.PI * 2)
+      });
+    }
+
+    for (let i = 0; i < 170; i++) {
+      const y01 = Math.random();
+      const y = y01 * 1.08 - 0.54;
+      const coneRadius = (1 - y01) * 0.83;
+      const angle = Math.random() * Math.PI * 2;
+      const radius = coneRadius * rand(.72, 1);
+      ornaments.push({
+        x: Math.cos(angle) * radius,
+        y,
+        z: Math.sin(angle) * radius,
+        size: rand(1.4, 3.5),
+        color: ['#ff5e67', '#ffd45c', '#79cbe8', '#fff5cf'][Math.floor(Math.random() * 4)],
+        phase: rand(0, 9)
+      });
+    }
+
+    for (let i = 0; i < 110; i++) {
+      stars.push({ x: rand(-1.25, 1.25), y: rand(-.75, .75), z: rand(-1, 1), size: rand(.4, 1.4), phase: rand(0, 7) });
+    }
+    for (let i = 0; i < (w < 700 ? 55 : 90); i++) {
+      snow.push({ x: rand(0, w), y: rand(0, h), r: rand(.5, 2), speed: rand(.12, .55), phase: rand(0, 6) });
+    }
+  }
+
+  function starPath(c, cx, cy, outer, inner, points) {
+    c.beginPath();
+    for (let i = 0; i < points * 2; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / points;
+      const r = i % 2 ? inner : outer;
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      i ? c.lineTo(x, y) : c.moveTo(x, y);
+    }
+    c.closePath();
+  }
+
+  function draw(now) {
+    const t = now * 0.001;
+    ctx.clearRect(0, 0, w, h);
+
+    const scale = Math.min(w * .34, h * .43);
+    const centerX = w * .5;
+    const centerY = h * (h < 620 ? .58 : .61);
+
+    const glow = ctx.createRadialGradient(centerX, centerY, 5, centerX, centerY, scale * 1.2);
+    glow.addColorStop(0, 'rgba(130, 221, 161, .13)');
+    glow.addColorStop(1, 'rgba(130, 221, 161, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.fillStyle = 'rgba(255,255,255,.58)';
+    for (const s of snow) {
+      s.y += s.speed;
+      s.x += Math.sin(t + s.phase) * .09;
+      if (s.y > h + 4) { s.y = -4; s.x = rand(0, w); }
+      ctx.globalAlpha = .25 + s.r * .2;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    targetRotation += .0012;
+    if (!dragging) rotation += (targetRotation - rotation) * .025;
+    else rotation += (targetRotation - rotation) * .12;
+
+    const sinR = Math.sin(rotation), cosR = Math.cos(rotation);
+    const visible = [];
+    for (const p of particles) {
+      const x = p.x * cosR - p.z * sinR;
+      const z = p.x * sinR + p.z * cosR;
+      visible.push({ p, x, z, kind: 'particle' });
+    }
+    for (const p of ornaments) {
+      const x = p.x * cosR - p.z * sinR;
+      const z = p.x * sinR + p.z * cosR;
+      visible.push({ p, x, z, kind: 'ornament' });
+    }
+    visible.sort((a, b) => a.z - b.z);
+
+    for (const v of visible) {
+      const p = v.p;
+      const perspective = 1.75 / (1.75 + v.z);
+      const px = centerX + v.x * scale * perspective;
+      const py = centerY + p.y * scale * perspective;
+      const pulse = .72 + Math.sin(t * 2.2 + p.phase) * .28;
+
+      if (v.kind === 'particle') {
+        ctx.globalAlpha = (0.42 + pulse * .42) * (0.65 + perspective * .35);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(px, py, p.size * perspective * (w < 700 ? .75 : 1), 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.globalAlpha = .72 + pulse * .28;
+        ctx.fillStyle = p.color;
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 7 * perspective;
+        ctx.beginPath();
+        ctx.arc(px, py, p.size * perspective, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+    }
+
+    ctx.globalAlpha = 1;
+
+    const topY = centerY - scale * .61;
+    const twinkle = 1 + Math.sin(t * 2.7) * .08;
+    ctx.save();
+    ctx.translate(centerX, topY);
+    ctx.rotate(Math.sin(t * .7) * .06);
+    ctx.shadowColor = '#ffe8a3';
+    ctx.shadowBlur = 30;
+    ctx.fillStyle = '#ffe7a2';
+    starPath(ctx, 0, 0, 24 * twinkle, 10 * twinkle, 5);
+    ctx.fill();
+    ctx.restore();
+    ctx.shadowBlur = 0;
+
+    for (const s of stars) {
+      const sx = centerX + s.x * scale;
+      const sy = centerY + s.y * scale;
+      const alpha = .12 + (.5 + Math.sin(t * 1.6 + s.phase) * .5) * .45;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#fff8dc';
+      ctx.beginPath();
+      ctx.arc(sx, sy, s.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = 'rgba(175, 216, 177, .08)';
+    ctx.beginPath();
+    ctx.ellipse(centerX, centerY + scale * .57, scale * .62, scale * .075, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (burst > 0) {
+      burst -= 1;
+      const rings = 1 - burst / 24;
+      ctx.strokeStyle = `rgba(255, 225, 145, ${burst / 24})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(centerX, topY, 28 + rings * 80, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    requestAnimationFrame(draw);
+  }
+
+  window.addEventListener('resize', () => { size(); build(); });
+  canvas.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX;
+    targetRotation += dx * .008;
+    lastX = e.clientX;
+  });
+  canvas.addEventListener('pointerup', () => { dragging = false; });
+  canvas.addEventListener('pointercancel', () => { dragging = false; });
+  canvas.addEventListener('click', () => { burst = 24; });
+
+  size();
+  build();
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
